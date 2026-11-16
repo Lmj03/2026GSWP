@@ -11,6 +11,7 @@ enum class StoryStage
     Witness,
     Report,
     Family,
+    Pursue,
     Prepare,
     Confront,
     Sentence,

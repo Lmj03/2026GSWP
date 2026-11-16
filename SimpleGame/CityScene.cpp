@@ -291,6 +291,7 @@ void CityScene::Update(float dt, const bool* keys)
     m_input = keys;
     m_frameLoot = Materials{};
     m_frameLootBundles = 0;
+    m_frameLootCredits = 0;
     if (!m_baseOpen && m_dialoguePages.size() <= 1)
     {
         m_noticeTime = std::max(0.f, m_noticeTime - dt);

@@ -99,36 +99,3 @@ bool CityScene::InteractLevelOne()
     }
     return false;
 }
-
-bool CityScene::LevelObjective(Point& target) const
-{
-    if (!m_supplyOpened)
-    {
-        return LevelLocal(m_supply, target);
-    }
-    if (m_tutorialDefeats >= 3 && m_tutorialLoot >= 3)
-    {
-        return LevelLocal(m_spawn, target);
-    }
-    float closest = std::numeric_limits<float>::max();
-    bool found = false;
-    for (const EnemyActor& enemy : m_enemies)
-    {
-        if (!enemy.tutorial || !enemy.EnabledInHierarchy() || (enemy.health <= 0 && !enemy.loot))
-        {
-            continue;
-        }
-        Point local;
-        if (EnemyLocal(enemy, enemy.position, local))
-        {
-            const float distance = Separation(local, m_player);
-            if (distance < closest)
-            {
-                closest = distance;
-                target = local;
-                found = true;
-            }
-        }
-    }
-    return found;
-}

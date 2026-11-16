@@ -76,7 +76,7 @@ def validate_snapshot(data):
     number(player, "health", 0, player["max_health"], integer=True)
     number(player, "legitimacy", -100, 100, integer=True)
     number(player, "reputation", -MAX_SAFE, integer=True)
-    number(player, "story_stage", 0, 7, integer=True)
+    number(player, "story_stage", 0, 8, integer=True)
     text(player, "objective", 2048)
     profiling = object_field(data, "profiling")
     if not re.fullmatch(r"[0-9]{1,20}", text(profiling, "frame", 20)):

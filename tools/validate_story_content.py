@@ -20,7 +20,7 @@ for path in sources:
     for key in re.findall(r'"((?:story|choice|npc|journal|world|monitor|hud|town)\.[A-Za-z0-9_.]+)"', text):
         if not key.endswith('.') and key not in locale:
             raise ValueError(f'{path.name}: missing locale {key}')
-for prefix, count in [('npc.job.', 7), ('npc.activity.', 11), ('npc.info.', 7), ('story.objective.', 8)]:
+for prefix, count in [('npc.job.', 7), ('npc.activity.', 11), ('npc.info.', 7), ('story.objective.', 9)]:
     for index in range(count):
         if prefix + str(index) not in locale:
             raise ValueError(f'Missing dynamic key {prefix}{index}')
@@ -46,7 +46,7 @@ for raw in (root / 'SimpleGame/Data/Story/act1.story').read_text(encoding='utf-8
         key = fields[1]
         assert key not in nodes
         nodes[key] = tuple(map(float, fields[2:4]))
-assert set(nodes) == {'crime', 'terminal', 'family', 'witness', 'target', 'rebels'}
+assert set(nodes) == {'crime', 'terminal', 'family', 'contact', 'witness', 'target', 'rebels'}
 for key, (x, y) in nodes.items():
     assert math.isfinite(x) and math.isfinite(y)
     for dx, dy in [(-.3, -.3), (.3, -.3), (-.3, .3), (.3, .3)]:

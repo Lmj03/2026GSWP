@@ -31,10 +31,6 @@ void CityScene::UpdateNpc(Citizen& npc, float dt, float phase)
         {
             m_bag.scrap += 2;
             npc.memory.looted = true;
-            if (npc.memory.notoriety >= 60)
-            {
-                m_tutorialLoot = std::min(3, m_tutorialLoot + 1);
-            }
             ShowNotice(m_text.Get("npc.loot"));
             RememberNpc(npc);
         }
@@ -299,10 +295,6 @@ bool CityScene::AttackCitizens(bool knife, std::int64_t damage, float maximumDis
         npc.hostile = true;
         if (npc.memory.health == 0)
         {
-            if (criminal)
-            {
-                m_tutorialDefeats = std::min(3, m_tutorialDefeats + 1);
-            }
             npc.windup = 0;
             npc.pickupDelay = .35f;
             if (criminal)
