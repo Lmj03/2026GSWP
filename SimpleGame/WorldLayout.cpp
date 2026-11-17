@@ -12,6 +12,99 @@ namespace
 std::vector<TownDefinition> towns;
 std::vector<TownRoad> roads;
 
+struct TownSurface
+{
+    int x = 0, y = 0, width = 0, depth = 0;
+    bool plaza = false;
+};
+
+std::vector<TownSurface> townSurfaces;
+std::vector<Building> townBuildings;
+
+bool Contains(const TownSurface& surface, std::int64_t x, std::int64_t y)
+{
+    return x >= surface.x && x < surface.x + surface.width && y >= surface.y &&
+           y < surface.y + surface.depth;
+}
+
+bool LoadTownPlan(const TownDefinition& town,
+                  std::vector<TownSurface>& surfaces,
+                  std::vector<Building>& buildings,
+                  std::string& error)
+{
+    std::string source;
+    if (!ReadResource(L"Data/World/afterglow.layout", source))
+    {
+        error = "Cannot read Data/World/afterglow.layout";
+        return false;
+    }
+    std::istringstream lines(source);
+    std::string line;
+    std::set<std::string> ids;
+    bool version = false;
+    int lineNumber = 0;
+    while (std::getline(lines, line))
+    {
+        ++lineNumber;
+        std::istringstream input(line.substr(0, line.find('#')));
+        std::string type, trailing;
+        if (!(input >> type))
+        {
+            continue;
+        }
+        bool valid = false;
+        if (type == "version")
+        {
+            int number = 0;
+            valid = bool(input >> number) && number == 1 && !version;
+            version = true;
+        }
+        else if (type == "street" || type == "plaza")
+        {
+            TownSurface surface;
+            surface.plaza = type == "plaza";
+            valid = bool(input >> surface.x >> surface.y >> surface.width >> surface.depth) &&
+                    surface.width >= 2 && surface.width <= town.width * 8 && surface.depth >= 2 &&
+                    surface.depth <= town.height * 8 && surface.x >= town.x * 8 &&
+                    surface.y >= town.y * 8 && surface.x < (town.x + town.width) * 8 &&
+                    surface.y < (town.y + town.height) * 8 &&
+                    surface.x + surface.width <= (town.x + town.width) * 8 &&
+                    surface.y + surface.depth <= (town.y + town.height) * 8;
+            surfaces.push_back(surface);
+        }
+        else if (type == "building")
+        {
+            Building building{};
+            valid = bool(input >> building.id >> building.x >> building.y >> building.w >>
+                         building.d >> building.height >> building.palette) &&
+                    !building.id.empty() && building.id.size() <= 40 &&
+                    building.id.find_first_not_of("abcdefghijklmnopqrstuvwxyz_0123456789") ==
+                        std::string::npos &&
+                    ids.insert(building.id).second && std::isfinite(building.x) &&
+                    std::isfinite(building.y) && std::isfinite(building.w) &&
+                    std::isfinite(building.d) && std::isfinite(building.height) &&
+                    building.w >= 1 && building.w <= 8 && building.d >= 1 && building.d <= 8 &&
+                    building.height >= 20 && building.height <= 400 && building.palette >= 0 &&
+                    building.palette <= 2 && building.x >= town.x * 8 && building.y >= town.y * 8 &&
+                    building.x + building.w <= (town.x + town.width) * 8 &&
+                    building.y + building.d <= (town.y + town.height) * 8;
+            building.id = "planned/afterglow/" + building.id;
+            buildings.push_back(building);
+        }
+        if (!valid || (input >> trailing))
+        {
+            error = "Invalid afterglow.layout record at line " + std::to_string(lineNumber);
+            return false;
+        }
+    }
+    if (!version || surfaces.empty() || buildings.empty())
+    {
+        error = "afterglow.layout requires version 1, streets and buildings";
+        return false;
+    }
+    return true;
+}
+
 std::int64_t Floor(std::int64_t value, int divisor)
 {
     return value / divisor - (value % divisor < 0 ? 1 : 0);
@@ -49,6 +142,16 @@ const std::vector<TownDefinition>& WorldTowns()
 const std::vector<TownRoad>& WorldTownRoads()
 {
     return roads;
+}
+
+const std::vector<Building>& WorldTownBuildings()
+{
+    return townBuildings;
+}
+
+bool WorldTownHasPlan(int townIndex)
+{
+    return townIndex == 0 && !townSurfaces.empty();
 }
 
 int WorldTownIndex(std::int64_t x, std::int64_t y)
@@ -186,6 +289,14 @@ bool LoadWorldLayout(std::string& error)
         error = "Road graph must connect all towns and Afterglow must contain the authored core";
         return false;
     }
+    std::vector<TownSurface> nextSurfaces;
+    std::vector<Building> nextBuildings;
+    if (!LoadTownPlan(stage, nextSurfaces, nextBuildings, error))
+    {
+        return false;
+    }
+    townSurfaces = std::move(nextSurfaces);
+    townBuildings = std::move(nextBuildings);
     towns = std::move(next);
     roads = std::move(nextRoads);
     return true;
@@ -206,6 +317,21 @@ bool WorldRoad(std::int64_t x, std::int64_t y, int tx, int ty)
     const int town = WorldTownIndex(x, y);
     if (town >= 0)
     {
+        if (WorldTownHasPlan(town))
+        {
+            // Preserve the original streets around the authored story landmarks.
+            if (x >= 0 && x < 3 && y >= 0 && y < 3)
+            {
+                return tx == 3 || tx == 4 || ty == 3 || ty == 4;
+            }
+            const auto nativeX = x * 8 + tx, nativeY = y * 8 + ty;
+            return std::any_of(townSurfaces.begin(),
+                               townSurfaces.end(),
+                               [&](const TownSurface& surface)
+                               {
+                                   return Contains(surface, nativeX, nativeY);
+                               });
+        }
         return tx == 3 || tx == 4 || ty == 3 || ty == 4;
     }
     for (const auto& road : roads)
@@ -227,4 +353,21 @@ bool WorldRoad(std::int64_t x, std::int64_t y, int tx, int ty)
         }
     }
     return false;
+}
+
+bool WorldPlaza(std::int64_t x, std::int64_t y, int tx, int ty)
+{
+    x += Floor(tx, 8);
+    y += Floor(ty, 8);
+    if (!WorldTownHasPlan(WorldTownIndex(x, y)))
+    {
+        return false;
+    }
+    const auto nativeX = x * 8 + Mod(tx, 8), nativeY = y * 8 + Mod(ty, 8);
+    return std::any_of(townSurfaces.begin(),
+                       townSurfaces.end(),
+                       [&](const TownSurface& surface)
+                       {
+                           return surface.plaza && Contains(surface, nativeX, nativeY);
+                       });
 }

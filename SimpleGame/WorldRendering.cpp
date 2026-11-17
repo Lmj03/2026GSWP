@@ -94,18 +94,20 @@ void CityScene::DrawTerrain(Renderer& r, Point origin, const ModelVisual& surfac
             const auto cx = m_originX + static_cast<int>(origin.x) / ChunkSize;
             const auto cy = m_originY + static_cast<int>(origin.y) / ChunkSize;
             const bool road = WorldRoad(cx, cy, ix, iy);
+            const bool plaza = WorldPlaza(cx, cy, ix, iy);
             const int region = WorldRegion(cx, cy);
             const bool inTown = WorldTownIndex(cx, cy) >= 0;
             const float variation = Mod(x * 17 + y * 31 + static_cast<int>(m_originX % 7) * 8 * 17 +
                                             static_cast<int>(m_originY % 7) * 8 * 31,
                                         7) *
                                     .003f;
-            const Color tile = road ? Color(.037f + variation, .061f + variation, .094f + variation)
-                               : !inTown
-                                   ? Color(.025f + variation, .038f + variation, .052f + variation)
-                                   : Color(.06f + region * .006f + variation,
-                                           .09f + region * .008f + variation,
-                                           .13f + variation);
+            const Color tile =
+                plaza     ? Color(.09f + variation, .13f + variation, .17f + variation)
+                : road    ? Color(.037f + variation, .061f + variation, .094f + variation)
+                : !inTown ? Color(.025f + variation, .038f + variation, .052f + variation)
+                          : Color(.06f + region * .006f + variation,
+                                  .09f + region * .008f + variation,
+                                  .13f + variation);
             r.Quad(a, b, c, d, tile);
             r.Line(a, b, .65f, Color(.19f, .32f, .38f, road ? .12f : .35f));
             r.Line(a, d, .65f, Color(.19f, .32f, .38f, road ? .12f : .35f));
@@ -118,7 +120,7 @@ void CityScene::DrawTerrain(Renderer& r, Point origin, const ModelVisual& surfac
                        2 * m_zoom,
                        Amber.Alpha(.6f));
             }
-            if (road && Mod(x + y, 3) == 0)
+            if (road && !plaza && Mod(x + y, 3) == 0)
             {
                 const Point p = Project(x + .5f, y + .5f);
                 r.Ellipse(p, 19 * m_zoom, 5 * m_zoom, Color(.16f, .28f, .38f, .18f));

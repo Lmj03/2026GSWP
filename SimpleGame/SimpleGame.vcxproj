@@ -266,6 +266,7 @@
     <None Include="Data\Rendering\batching.cfg" />
     <None Include="Data\Monitoring\monitor.cfg" />
     <None Include="Data\World\towns.world" />
+    <None Include="Data\World\afterglow.layout" />
     <None Include="Data\afterglow.district" />
     <None Include="Data\Meshes\unit_quad.mesh" />
     <None Include="Data\level1.level" />

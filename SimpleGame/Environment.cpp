@@ -106,10 +106,13 @@ std::shared_ptr<const Models::Asset> CityScene::TerrainModel(std::int64_t cx, st
     {
         return {};
     }
-    const bool inTown = WorldTownIndex(cx, cy) >= 0;
+    const int townIndex = WorldTownIndex(cx, cy);
+    const bool inTown = townIndex >= 0;
+    const bool planned = WorldTownHasPlan(townIndex) && !(cx >= 0 && cx < 3 && cy >= 0 && cy < 3);
     const auto variant = static_cast<int>(WorldHash(cx, cy, 1209) % 4);
     std::uint64_t mask = 0;
-    if (!inTown)
+    std::uint64_t plazas = 0;
+    if (!inTown || planned)
     {
         for (int y = 0; y < ChunkSize; ++y)
         {
@@ -119,11 +122,17 @@ std::shared_ptr<const Models::Asset> CityScene::TerrainModel(std::int64_t cx, st
                 {
                     mask |= TileBit(x, y);
                 }
+                if (planned && WorldPlaza(cx, cy, x, y))
+                {
+                    plazas |= TileBit(x, y);
+                }
             }
         }
     }
-    const std::string id = inTown ? "terrain_model/town/" + std::to_string(variant)
-                                  : "terrain_model/open/" + std::to_string(mask);
+    const std::string id =
+        planned  ? "terrain_model/plan/" + std::to_string(mask) + "/" + std::to_string(plazas)
+        : inTown ? "terrain_model/town/" + std::to_string(variant)
+                 : "terrain_model/open/" + std::to_string(mask);
     const auto cached = m_terrainModels.find(id);
     if (cached != m_terrainModels.end())
     {
@@ -139,7 +148,7 @@ std::shared_ptr<const Models::Asset> CityScene::TerrainModel(std::int64_t cx, st
     {
         complete = AppendSurface(*mesh, m_models.Get(asset), x, y, w, d, turn, tint) && complete;
     };
-    if (inTown)
+    if (inTown && !planned)
     {
         constexpr int edges[] = {0, 3, 5, 8};
         for (int row = 0; row < 3; ++row)
@@ -171,48 +180,58 @@ std::shared_ptr<const Models::Asset> CityScene::TerrainModel(std::int64_t cx, st
     }
     else
     {
-        surface("ENV_road_alley", 4, 4, 8, 8, 0, .20f);
-        // Greedily combine contiguous highway tiles; use exactly the existing road mask.
-        for (int y = 0; y < ChunkSize; ++y)
+        if (!planned)
         {
-            for (int x = 0; x < ChunkSize; ++x)
+            surface("ENV_road_alley", 4, 4, 8, 8, 0, .20f);
+        }
+        // Merge disjoint surface masks. The planned town has no per-chunk cross template.
+        const std::uint64_t masks[] = {planned ? ~mask : 0, mask & ~plazas, plazas};
+        const char* assets[] = {"ENV_road_sidewalk", "ENV_road_straight", "ENV_road_sidewalk"};
+        const float tints[] = {.42f, .6f, .58f};
+        for (int pass = 0; pass < 3; ++pass)
+        {
+            auto remaining = masks[pass];
+            for (int y = 0; y < ChunkSize; ++y)
             {
-                if (!(mask & TileBit(x, y)))
+                for (int x = 0; x < ChunkSize; ++x)
                 {
-                    continue;
-                }
-                int endX = x + 1, endY = y + 1;
-                while (endX < ChunkSize && (mask & TileBit(endX, y)))
-                {
-                    ++endX;
-                }
-                while (endY < ChunkSize)
-                {
-                    bool full = true;
-                    for (int tx = x; tx < endX; ++tx)
+                    if (!(remaining & TileBit(x, y)))
                     {
-                        full = full && (mask & TileBit(tx, endY));
+                        continue;
                     }
-                    if (!full)
+                    int endX = x + 1, endY = y + 1;
+                    while (endX < ChunkSize && (remaining & TileBit(endX, y)))
                     {
-                        break;
+                        ++endX;
                     }
-                    ++endY;
-                }
-                for (int ty = y; ty < endY; ++ty)
-                {
-                    for (int tx = x; tx < endX; ++tx)
+                    while (endY < ChunkSize)
                     {
-                        mask &= ~TileBit(tx, ty);
+                        bool full = true;
+                        for (int tx = x; tx < endX; ++tx)
+                        {
+                            full = full && (remaining & TileBit(tx, endY));
+                        }
+                        if (!full)
+                        {
+                            break;
+                        }
+                        ++endY;
                     }
+                    for (int ty = y; ty < endY; ++ty)
+                    {
+                        for (int tx = x; tx < endX; ++tx)
+                        {
+                            remaining &= ~TileBit(tx, ty);
+                        }
+                    }
+                    surface(assets[pass],
+                            (x + endX) * .5f,
+                            (y + endY) * .5f,
+                            static_cast<float>(endX - x),
+                            static_cast<float>(endY - y),
+                            endX - x > endY - y ? 1 : 0,
+                            tints[pass]);
                 }
-                surface("ENV_road_straight",
-                        (x + endX) * .5f,
-                        (y + endY) * .5f,
-                        static_cast<float>(endX - x),
-                        static_cast<float>(endY - y),
-                        endX - x > endY - y ? 1 : 0,
-                        .6f);
             }
         }
     }
@@ -305,10 +324,24 @@ void CityScene::RefreshEnvironmentProps()
         }
         const auto hash = WorldHash(cx, cy, 1388);
         const auto type = static_cast<size_t>(hash % 5);
-        for (size_t i = 0; i < 4; ++i)
+        const bool planned = WorldTownHasPlan(WorldTownIndex(cx, cy));
+        for (size_t i = 0; i < (planned ? 64 : 4); ++i)
         {
-            const auto& pad = pads[((hash >> 8) + i) % 4];
+            const auto cell = static_cast<int>(((hash >> 8) + i * 17) % 64);
+            const Point pad =
+                planned ? Point(cell % 8 + .5f, cell / 8 + .5f) : pads[((hash >> 8) + i) % 4];
             const Point p{chunk.first * ChunkSize + pad.x, chunk.second * ChunkSize + pad.y};
+            if (planned)
+            {
+                const int tx = static_cast<int>(pad.x), ty = static_cast<int>(pad.y);
+                const bool alongStreet =
+                    WorldRoad(cx, cy, tx - 1, ty) || WorldRoad(cx, cy, tx + 1, ty) ||
+                    WorldRoad(cx, cy, tx, ty - 1) || WorldRoad(cx, cy, tx, ty + 1);
+                if (!alongStreet)
+                {
+                    continue;
+                }
+            }
             if (WorldRoad(cx, cy, static_cast<int>(pad.x), static_cast<int>(pad.y)) ||
                 !CanStand(p.x, p.y, .55f) || nearObjective(p, m_spawn, 1.7f) ||
                 nearObjective(p, m_supply, 1.4f))

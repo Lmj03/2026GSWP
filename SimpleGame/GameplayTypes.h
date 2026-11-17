@@ -2,7 +2,7 @@
 #include "RenderTypes.h"
 #include <string>
 #include <cstdint>
-#include <array>
+#include <vector>
 
 struct Materials
 {
@@ -104,7 +104,7 @@ struct Citizen
     int destinationTown = -1;
     float travelWait = -1;
     bool travelling = false;
-    std::array<Point, 8> route = {};
+    std::vector<Point> route;
     int routeStep = 0;
     int routeCount = 0;
 };

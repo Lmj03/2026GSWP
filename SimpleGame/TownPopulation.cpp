@@ -4,6 +4,8 @@
 #include "FrameProfiler.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <queue>
 
 namespace
 {
@@ -17,17 +19,172 @@ std::uint64_t Identity(const std::string& id)
     return value;
 }
 
-Point Junction(Point p)
+bool NativeClear(Point point, const std::vector<Building>& authored, float radius = .22f)
 {
-    return {std::floor(p.x / 8) * 8 + 4, std::floor(p.y / 8) * 8 + 4};
+    auto blocked = [&](const Building& building)
+    {
+        return point.x > building.x - radius && point.x < building.x + building.w + radius &&
+               point.y > building.y - radius && point.y < building.y + building.d + radius;
+    };
+    return !std::any_of(authored.begin(), authored.end(), blocked) &&
+           !std::any_of(WorldTownBuildings().begin(), WorldTownBuildings().end(), blocked);
 }
 
-Point ResidentHome(const TownDefinition& town, size_t slot)
+bool NativeReach(Point from, Point to, const std::vector<Building>& authored)
 {
+    const int steps =
+        std::max(1, static_cast<int>(std::ceil(std::hypot(to.x - from.x, to.y - from.y) * 8)));
+    for (int step = 0; step <= steps; ++step)
+    {
+        const float t = static_cast<float>(step) / steps;
+        if (!NativeClear({from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t}, authored))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::vector<Point> PlannedHomes(const TownDefinition& town, const std::vector<Building>& authored)
+{
+    std::vector<Point> homes;
+    for (int y = town.y * 8; y < (town.y + town.height) * 8; y += 2)
+    {
+        for (int x = town.x * 8; x < (town.x + town.width) * 8; x += 2)
+        {
+            const Point point{x + .5f, y + .5f};
+            // Keep the fixed story cast and the initial incident area undisturbed.
+            if (x >= 0 && x < 24 && y >= 0 && y < 24)
+            {
+                continue;
+            }
+            if (WorldRoad(0, 0, x, y) && NativeClear(point, authored, .65f))
+            {
+                homes.push_back(point);
+            }
+        }
+    }
+    return homes;
+}
+
+Point ResidentHome(const TownDefinition& town, size_t slot, const std::vector<Building>& authored)
+{
+    if (WorldTownHasPlan(WorldTownAt(town.Center())))
+    {
+        const auto homes = PlannedHomes(town, authored);
+        if (!homes.empty())
+        {
+            return homes[slot % homes.size()];
+        }
+    }
     const int cell = static_cast<int>(slot % (town.width * town.height));
     const bool alternate = (slot / static_cast<size_t>(town.width * town.height)) % 2 != 0;
     return {(town.x + cell % town.width) * 8.f + (alternate ? 4.6f : 3.4f),
             (town.y + cell / town.width) * 8.f + (alternate ? 3.4f : 4.6f)};
+}
+
+std::vector<Point> TownRoute(const TownDefinition& town,
+                             Point from,
+                             Point to,
+                             const std::vector<Building>& authored)
+{
+    const int width = town.width * 8, height = town.height * 8;
+    const int size = width * height;
+    auto pointAt = [&](int cell)
+    {
+        return Point(town.x * 8.f + cell % width + .5f, town.y * 8.f + cell / width + .5f);
+    };
+    std::vector<bool> walkable(static_cast<size_t>(size), false);
+    for (int cell = 0; cell < size; ++cell)
+    {
+        const Point point = pointAt(cell);
+        walkable[cell] =
+            WorldRoad(town.x, town.y, cell % width, cell / width) && NativeClear(point, authored);
+    }
+    auto nearest = [&](Point endpoint)
+    {
+        int found = -1;
+        float closest = std::numeric_limits<float>::max();
+        for (int cell = 0; cell < size; ++cell)
+        {
+            if (!walkable[cell])
+            {
+                continue;
+            }
+            const Point candidate = pointAt(cell);
+            const float distance = std::hypot(candidate.x - endpoint.x, candidate.y - endpoint.y);
+            if (distance < closest && NativeReach(endpoint, candidate, authored))
+            {
+                closest = distance;
+                found = cell;
+            }
+        }
+        return found;
+    };
+    const int first = nearest(from), last = nearest(to);
+    if (first < 0 || last < 0)
+    {
+        return {};
+    }
+    std::vector<int> previous(static_cast<size_t>(size), -1);
+    std::queue<int> pending;
+    previous[first] = first;
+    pending.push(first);
+    while (!pending.empty() && previous[last] < 0)
+    {
+        const int cell = pending.front();
+        pending.pop();
+        const int neighbors[] = {cell - 1, cell + 1, cell - width, cell + width};
+        for (int next : neighbors)
+        {
+            if (next < 0 || next >= size ||
+                std::abs(next % width - cell % width) + std::abs(next / width - cell / width) !=
+                    1 ||
+                !walkable[next] || previous[next] >= 0)
+            {
+                continue;
+            }
+            previous[next] = cell;
+            pending.push(next);
+        }
+    }
+    if (previous[last] < 0)
+    {
+        return {};
+    }
+    std::vector<Point> path;
+    for (int cell = last;; cell = previous[cell])
+    {
+        path.push_back(pointAt(cell));
+        if (cell == first)
+        {
+            break;
+        }
+    }
+    std::reverse(path.begin(), path.end());
+    path.insert(path.begin(), from);
+    path.push_back(to);
+    std::vector<Point> route;
+    for (Point point : path)
+    {
+        if (!route.empty() && std::hypot(point.x - route.back().x, point.y - route.back().y) < .01f)
+        {
+            continue;
+        }
+        if (route.size() >= 2)
+        {
+            const Point a = route[route.size() - 2], b = route.back();
+            const float cross = (b.x - a.x) * (point.y - b.y) - (b.y - a.y) * (point.x - b.x);
+            const float dot = (b.x - a.x) * (point.x - b.x) + (b.y - a.y) * (point.y - b.y);
+            if (std::abs(cross) < .001f && dot >= 0)
+            {
+                route.back() = point;
+                continue;
+            }
+        }
+        route.push_back(point);
+    }
+    return route;
 }
 }
 
@@ -94,7 +251,11 @@ void CityScene::InitializeTownPopulation()
         const int count =
             town.population - (townIndex == 0 ? static_cast<int>(m_authoredCitizens.size()) : 0);
         std::vector<Point> homes;
-        for (int pass = 0; pass < 2; ++pass)
+        if (WorldTownHasPlan(static_cast<int>(townIndex)))
+        {
+            homes = PlannedHomes(town, m_authoredBuildings);
+        }
+        for (int pass = 0; !WorldTownHasPlan(static_cast<int>(townIndex)) && pass < 2; ++pass)
         {
             for (int y = 0; y < town.height; ++y)
             {
@@ -109,6 +270,10 @@ void CityScene::InitializeTownPopulation()
                                      cy * 8.f + (pass == 0 ? 4.6f : 3.4f)});
                 }
             }
+        }
+        if (homes.empty())
+        {
+            homes.push_back(town.Center());
         }
         std::sort(homes.begin(),
                   homes.end(),
@@ -212,15 +377,21 @@ void CityScene::BeginTownTravel(Citizen& npc, int destination)
     }
     const auto& towns = WorldTowns();
     const Point a = towns[current].Center(), b = towns[destination].Center();
-    const Point start = Junction(npc.position);
     const Point home = ResidentHome(
         towns[destination],
         static_cast<size_t>(WorldHash(npc.homeTown,
                                       destination,
-                                      m_populationSeed + Identity(npc.id) + npc.memory.services)));
-    const Point end = Junction(home);
-    npc.route = {start, Point(a.x, start.y), a, b, Point(b.x, end.y), end, home, home};
-    npc.routeCount = 7;
+                                      m_populationSeed + Identity(npc.id) + npc.memory.services)),
+        m_authoredBuildings);
+    auto departure = TownRoute(towns[current], npc.position, a, m_authoredBuildings);
+    const auto arrival = TownRoute(towns[destination], b, home, m_authoredBuildings);
+    if (departure.empty() || arrival.empty())
+    {
+        return;
+    }
+    departure.insert(departure.end(), arrival.begin(), arrival.end());
+    npc.route = std::move(departure);
+    npc.routeCount = static_cast<int>(npc.route.size());
     npc.routeStep = 0;
     npc.destinationTown = destination;
     npc.travelling = true;
@@ -350,10 +521,13 @@ void CityScene::UpdateTownPopulation(float dt)
                                                   m_populationSeed + npc.memory.services)) %
                                     choices.size()];
                         BeginTownTravel(npc, destination);
-                        ++inbound[static_cast<size_t>(destination)];
-                        if (!returning)
+                        if (npc.travelling)
                         {
-                            ++away[static_cast<size_t>(npc.homeTown)];
+                            ++inbound[static_cast<size_t>(destination)];
+                            if (!returning)
+                            {
+                                ++away[static_cast<size_t>(npc.homeTown)];
+                            }
                         }
                     }
                     npc.travelWait = std::max(8.f, npc.travelWait);
