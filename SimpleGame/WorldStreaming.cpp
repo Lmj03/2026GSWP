@@ -25,8 +25,8 @@ CityScene::ChunkContent CityScene::GenerateChunk(const ChunkKey& key) const
         m_authoredChunks.count({static_cast<int>(key.first), static_cast<int>(key.second)});
     const int buildingLimit =
         region == 2 ? 1 : 1 + static_cast<int>(WorldHash(key.first, key.second, 17) % 2);
-    for (int lot = 0;
-         !authored && lot < 36 && static_cast<int>(result.buildings.size()) < buildingLimit;
+    for (int lot = 0; !authored && !WorldTownHasPlan(townIndex) && lot < 36 &&
+                      static_cast<int>(result.buildings.size()) < buildingLimit;
          ++lot)
     {
         // Buildings depend on coordinates alone; population varies between new games.
@@ -42,7 +42,6 @@ CityScene::ChunkContent CityScene::GenerateChunk(const ChunkKey& key) const
         b.y = BuildingInset + ((value >> 27) % 2) * (ChunkSize - BuildingInset * 2 - b.d);
         b.height = (region == 4 ? 100.f : region == 3 ? 45.f : 55.f) + float((value >> 35) % 55);
         b.palette = region == 1 ? 1 : region == 3 ? 2 : int((value >> 43) % 3);
-        b.sign = m_text.Get("world.sign." + std::to_string(region));
         bool clear = true;
         for (int x = int(std::floor(b.x - .2f)); x <= int(std::floor(b.x + b.w + .2f)); ++x)
         {
@@ -71,6 +70,16 @@ CityScene::ChunkContent CityScene::GenerateChunk(const ChunkKey& key) const
     }
     auto open = [&](Point point)
     {
+        const Point native{static_cast<float>(key.first * ChunkSize) + point.x,
+                           static_cast<float>(key.second * ChunkSize) + point.y};
+        for (const Building& b : WorldTownBuildings())
+        {
+            if (native.x > b.x - .4f && native.x < b.x + b.w + .4f && native.y > b.y - .4f &&
+                native.y < b.y + b.d + .4f)
+            {
+                return false;
+            }
+        }
         for (const Building& b : result.buildings)
         {
             if (point.x > b.x - .4f && point.x < b.x + b.w + .4f && point.y > b.y - .4f &&
@@ -220,17 +229,21 @@ void CityScene::RefreshWorld()
         for (int y = -StreamRadius; y <= StreamRadius; ++y)
         {
             m_chunks.insert({x, y});
+            const ChunkKey key(m_originX + x, m_originY + y);
             const std::string terrainId =
-                "terrain/" + std::to_string(m_originX + x) + "/" + std::to_string(m_originY + y);
+                "terrain/" + std::to_string(key.first) + "/" + std::to_string(key.second);
             Actor* terrain = m_sceneGraph.Find(terrainId);
             if (!terrain)
             {
-                terrain = &m_sceneGraph.Create<TerrainActor>(terrainId, "streamed", *this);
+                terrain = &m_sceneGraph.Create<TerrainActor>(terrainId,
+                                                             "streamed",
+                                                             *this,
+                                                             key.first,
+                                                             key.second);
             }
             terrain->SetLocalPosition(
                 {static_cast<float>(x * ChunkSize), static_cast<float>(y * ChunkSize)});
             m_nextStreamActors.insert(terrainId);
-            const ChunkKey key(m_originX + x, m_originY + y);
             auto found = m_generated.find(key);
             if (found == m_generated.end())
             {
@@ -246,22 +259,31 @@ void CityScene::RefreshWorld()
             }
         }
     }
-    // Authored landmarks override generation and may span multiple chunks.
-    for (Building building : m_authoredBuildings)
+    // Town-wide lots and authored landmarks may span several streaming chunks.
+    auto addNativeBuilding = [&](Building building)
     {
         const auto cx = static_cast<std::int64_t>(std::floor(building.x / ChunkSize));
         const auto cy = static_cast<std::int64_t>(std::floor(building.y / ChunkSize));
         if (cx < m_originX - StreamRadius - 1 || cx > m_originX + StreamRadius ||
             cy < m_originY - StreamRadius - 1 || cy > m_originY + StreamRadius)
         {
-            continue;
+            return;
         }
         building.x = static_cast<float>((cx - m_originX) * ChunkSize) +
                      (building.x - static_cast<float>(cx * ChunkSize));
         building.y = static_cast<float>((cy - m_originY) * ChunkSize) +
                      (building.y - static_cast<float>(cy * ChunkSize));
         AddBuilding(std::move(building));
+    };
+    for (const Building& building : m_authoredBuildings)
+    {
+        addNativeBuilding(building);
     }
+    for (const Building& building : WorldTownBuildings())
+    {
+        addNativeBuilding(building);
+    }
+    RefreshEnvironmentProps();
     for (const std::string& id : m_streamActors)
     {
         if (!m_nextStreamActors.count(id))

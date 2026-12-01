@@ -1,5 +1,7 @@
 """Validate the shipped world data; never builds or launches the game."""
 from dataclasses import dataclass
+from collections import deque
+from itertools import combinations
 import math
 from pathlib import Path
 
@@ -29,6 +31,92 @@ class Town:
 def records(path):
     return [parts for line in path.read_text(encoding="utf-8-sig").splitlines()
             if (parts := line.partition("#")[0].split())]
+
+
+def validate_afterglow_plan(town, core):
+    rows = records(ROOT / "SimpleGame/Data/World/afterglow.layout")
+    assert rows[0] == ["version", "1"]
+    surfaces, planned, names = [], [], set()
+    for row in rows[1:]:
+        if row[0] in ("street", "plaza"):
+            assert len(row) == 5
+            x, y, width, depth = map(int, row[1:])
+            assert width >= 2 and depth >= 2
+            surfaces.append((row[0], x, y, width, depth))
+        else:
+            assert row[0] == "building" and len(row) == 8
+            assert row[1] not in names
+            names.add(row[1])
+            x, y, width, depth, height = map(float, row[2:7])
+            assert all(math.isfinite(v) for v in (x, y, width, depth, height))
+            assert 1 <= width <= 8 and 1 <= depth <= 8 and 20 <= height <= 400
+            assert 0 <= int(row[7]) <= 2
+            planned.append((row[1], x, y, width, depth))
+        assert x >= town.x * 8 and y >= town.y * 8
+        assert x + width <= (town.x + town.width) * 8
+        assert y + depth <= (town.y + town.height) * 8
+    authored = [(row[1], *map(float, row[2:6])) for row in core if row[0] == "building"]
+
+    def overlap(a, b, gap=0):
+        _, x, y, width, depth = a
+        _, bx, by, bw, bd = b
+        return x < bx + bw + gap and x + width + gap > bx and y < by + bd + gap and y + depth + gap > by
+
+    for building in planned:
+        for other in authored:
+            assert not overlap(building, other, 2), ("Core building clearance", building, other)
+    for a, b in combinations(planned, 2):
+        assert not overlap(a, b, 2), ("Building clearance", a, b)
+
+    def road(x, y):
+        if 0 <= x < 24 and 0 <= y < 24:
+            return x % 8 in (3, 4) or y % 8 in (3, 4)
+        return any(sx <= x < sx + width and sy <= y < sy + depth
+                   for _, sx, sy, width, depth in surfaces)
+
+    def clear(x, y, radius=.22):
+        return not any(bx - radius < x < bx + width + radius and
+                       by - radius < y < by + depth + radius
+                       for _, bx, by, width, depth in planned + authored)
+
+    cells = {(x, y) for y in range(town.y * 8, (town.y + town.height) * 8)
+             for x in range(town.x * 8, (town.x + town.width) * 8)}
+    roads = {p for p in cells if road(*p)}
+    for x, y in roads:
+        for building in planned:
+            assert not overlap(building, ("road", x, y, 1, 1), .35), ("Road setback", building, x, y)
+
+    def flood(allowed):
+        reached, pending = {(12, 12)}, deque([(12, 12)])
+        while pending:
+            x, y = pending.popleft()
+            for neighbor in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                if neighbor in allowed and neighbor not in reached:
+                    reached.add(neighbor)
+                    pending.append(neighbor)
+        return reached
+
+    walking_roads = {p for p in roads if clear(p[0] + .5, p[1] + .5)}
+    assert flood(walking_roads) == walking_roads, "Disconnected walking roads"
+    assert all(p in walking_roads for p in ((-16, 12), (39, 12), (12, -16), (12, 39)))
+    for _, x, y, width, depth in surfaces:
+        assert all((px, py) in walking_roads for py in range(y, y + depth)
+                   for px in range(x, x + width)), "Blocked street or plaza"
+    ground = {p for p in cells if clear(p[0] + .5, p[1] + .5)}
+    assert flood(ground) == ground, "Isolated yard or inaccessible ground"
+    homes = {p for p in walking_roads if p[0] % 2 == 0 and p[1] % 2 == 0 and
+             not (0 <= p[0] < 24 and 0 <= p[1] < 24) and clear(p[0] + .5, p[1] + .5, .65)}
+    assert len(homes) >= 70, "Insufficient distinct, clear resident positions"
+    masks = {tuple(road(cx * 8 + x, cy * 8 + y) for y in range(8) for x in range(8))
+             for cy in range(town.y, town.y + town.height)
+             for cx in range(town.x, town.x + town.width)}
+    assert len(masks) >= 12, "Repeated chunk road template"
+    spanning = sum(math.floor(x / 8) != math.floor((x + width - 1e-5) / 8) or
+                   math.floor(y / 8) != math.floor((y + depth - 1e-5) / 8)
+                   for _, x, y, width, depth in planned)
+    assert spanning >= 5, "Buildings still follow chunk boundaries"
+    print(f"Afterglow plan OK: {len(planned)} lots, {len(masks)} road masks, "
+          f"{sum(s[0] == 'plaza' for s in surfaces)} squares, {len(homes)} resident candidates; connected ground and four exits")
 
 
 def validate():
@@ -86,6 +174,7 @@ def validate():
         assert 18 <= seconds <= 22
         travel_times.append(seconds)
     core = records(ROOT / "SimpleGame/Data/afterglow.district")
+    validate_afterglow_plan(towns["afterglow"], core)
     for row in core:
         if row[0] == "chunk":
             assert towns["afterglow"].contains(*map(int, row[1:3]))

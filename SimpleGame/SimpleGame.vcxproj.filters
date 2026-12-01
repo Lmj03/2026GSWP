@@ -81,6 +81,7 @@
     <ClCompile Include="Combat.cpp" />
     <ClCompile Include="Progression.cpp" />
     <ClCompile Include="WorldRendering.cpp" />
+    <ClCompile Include="Environment.cpp" />
     <ClCompile Include="InterfaceRendering.cpp" />
     <ClCompile Include="CombatRendering.cpp" />
     <ClCompile Include="Loot.cpp" />
@@ -131,6 +132,7 @@
     <None Include="Data\Rendering\batching.cfg" />
     <None Include="Data\Monitoring\monitor.cfg" />
     <None Include="Data\World\towns.world" />
+    <None Include="Data\World\afterglow.layout" />
     <None Include="Data\Locale\ko.txt" />
   </ItemGroup>
   <ItemGroup>
@@ -139,5 +141,13 @@
     <None Include="Shaders\ModelComposite.vs" />
     <None Include="Shaders\ModelComposite.fs" />
     <None Include="Data\Rendering\models.cfg" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="GlfwApplication.cpp" />
+    <ClCompile Include="FramePacer.cpp" />
+    <ClInclude Include="GlfwApplication.h" />
+    <ClInclude Include="FramePacer.h" />
+    <None Include="Data\Rendering\window.cfg" />
+    <Text Include="..\docs\GLFW_MIGRATION.md" />
   </ItemGroup>
 </Project>
