@@ -96,12 +96,12 @@ void CityScene::Attack()
             enemy.windup = 0;
             enemy.loot = enemy.tutorial;
             enemy.pickupDelay = .35f;
-            enemy.drop = Materials{2, 1, 1};
-            enemy.respawn = 25;
-            if (enemy.tutorial && !enemy.defeatedOnce)
+            enemy.drop = enemy.id == "story_contact" ? Materials{6, 2, 4} : Materials{2, 1, 1};
+            if (enemy.id == "story_contact")
             {
-                m_tutorialDefeats = std::min(3, m_tutorialDefeats + 1);
+                ShowNotice(m_text.Get("story.contact_defeated"));
             }
+            enemy.respawn = 25;
             enemy.defeatedOnce = true;
             experience += enemy.experience;
         }
@@ -178,7 +178,7 @@ void CityScene::UpdateEnemy(Enemy& enemy, float dt)
     if (enemy.health <= 0)
     {
         // Do not overwrite drops or create enemies on top of the player.
-        if (enemy.tutorial && !enemy.loot)
+        if (enemy.streamed && enemy.tutorial && !enemy.loot)
         {
             enemy.respawn = std::max(0.f, enemy.respawn - dt);
             if (enemy.respawn <= 0 && Separation(home, m_player) > 5)

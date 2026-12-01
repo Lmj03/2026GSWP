@@ -17,6 +17,7 @@ world
     citizen/<ID>
     enemy/generated/<청크>/mob/<번호> — loot, warning
   authored
+    enemy/story_contact — loot, warning
     enemy/story_heir — loot, warning
     base — ground
     supply
@@ -89,7 +90,7 @@ prop.SetLocalPosition({3.5f, 4.5f});
 
 CitizenActor는 변경된 행동·건강·악명·신뢰 데이터를 소유 레코드에 반영한다. 같은 Actor를 청크 갱신에서 재사용할 때 공격 예고·행동 타이머를 보존하고, 범위 밖으로 해제된 NPC의 의미 있는 이력은 ID별 메모리에서 복원한다. 상세 범위와 조작은 [ACT_ONE_IMPLEMENTATION.md](ACT_ONE_IMPLEMENTATION.md)를 따른다.
 
-일반 몹의 신규 생성은 SceneGraph 갱신이 끝난 뒤 실행한다. 삭제 예약 ID를 갱신 도중 다시 만들지 않으며, 생성 시 Actor와 전리품·공격 예고 자식을 함께 등록한다. 훈련 진행도는 현재 Actor 수에 의존하지 않는 누적 카운터로 유지한다.
+일반 몹의 신규 생성은 SceneGraph 갱신이 끝난 뒤 실행한다. 삭제 예약 ID를 갱신 도중 다시 만들지 않으며, 생성 시 Actor와 전리품·공격 예고 자식을 함께 등록한다. 첫 전투는 authored의 story_contact를 사용하고 추적 단계에서만 활성화한다. 일반 적 제압·전리품 누적 카운터는 제거했다. 이동 기록 회수 후 조끼 제작·거점 준비로 진행한다.
 
 ## 마을 명부와 화면 밖 이동 (2026-10-20)
 

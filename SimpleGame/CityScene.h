@@ -85,6 +85,7 @@ private:
     const bool* m_input = nullptr;
     Materials m_frameLoot;
     unsigned int m_frameLootBundles = 0;
+    std::uint64_t m_frameLootCredits = 0;
     std::set<std::string> m_streamActors;
     std::set<std::string> m_nextStreamActors;
     void AddBuilding(Building building);
@@ -193,6 +194,7 @@ private:
 
     void OpenBase();
     void CloseBase();
+    void CompleteStoryPreparation();
     void UpdateBase(float dt);
     bool SpendMaterials(Materials cost, std::uint64_t credits);
     Recipe RecipeFor(int action) const;
@@ -202,9 +204,7 @@ private:
     std::string WeaponName() const;
     std::int64_t AttackDamage() const;
     bool m_supplyOpened = false;
-    bool m_levelComplete = false;
-    int m_tutorialDefeats = 0;
-    int m_tutorialLoot = 0;
+    bool m_storyPrepared = false;
     float m_populationTimer = 0;
     std::uint64_t m_populationSeed = 0;
     std::map<std::string, Enemy> m_enemyMemory;
@@ -228,7 +228,6 @@ private:
     std::int64_t BaseAttackDamage() const;
     bool LevelLocal(Point world, Point& local) const;
     bool ClearReach(Point from, Point to) const;
-    bool LevelObjective(Point& local) const;
     void DrawEnemy(Renderer& renderer, const Enemy& enemy, bool modelDrawn = false) const;
     void DrawAttack(Renderer& renderer) const;
     void DrawLevelHud(Renderer& renderer) const;

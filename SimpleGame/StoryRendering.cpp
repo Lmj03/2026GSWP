@@ -140,24 +140,19 @@ void CityScene::DrawStoryNode(Renderer& r, const std::string& id, Point position
 
 void CityScene::DrawStoryHud(Renderer& r) const
 {
-    const bool training = m_story.stage == StoryStage::Prepare && !m_levelComplete;
-    const std::string key = !training               ? StoryObjectiveKey()
-                            : !m_supplyOpened       ? "level.objective_supply"
-                            : m_tutorialDefeats < 3 ? "level.objective_fight"
-                            : m_tutorialLoot < 3    ? "level.objective_loot"
-                                                    : "level.objective_return";
-    const std::string objective = m_text.Get(key);
-    const float height = 53 + r.WrappedHeight(objective, .92f, 330) + (training ? 29 : 0);
+    const std::string objective = m_text.Get(StoryObjectiveKey());
+    const bool pursuit = m_story.stage == StoryStage::Pursue;
+    const bool preparing = m_story.stage == StoryStage::Prepare && !m_storyPrepared;
+    const float height =
+        53 + r.WrappedHeight(objective, .92f, 330) + ((pursuit || preparing) ? 29 : 0);
     r.Rect(24, 24, 362, height, Color(.012f, .026f, .042f, .8f));
     r.Text(40, 37, m_text.Get("hud.objective"), .94f, Color(1, .72f, .3f));
     const float textHeight = r.TextWrapped(40, 67, objective, .92f, Color(.8f, .9f, .95f), 330);
-    if (training)
+    if (pursuit || preparing)
     {
         r.TextFitted(40,
                      73 + textHeight,
-                     m_text.Format("level.progress",
-                                   {{"kills", std::to_string(m_tutorialDefeats)},
-                                    {"loot", std::to_string(m_tutorialLoot)}}),
+                     m_text.Get(pursuit ? "story.controls.pursue" : "story.controls.prepare"),
                      .83f,
                      Color(.25f, .9f, .9f),
                      330);

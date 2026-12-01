@@ -53,8 +53,8 @@ bool CityScene::LoadStory()
             return false;
         }
     }
-    const char* ids[] = {"crime", "terminal", "family", "witness", "target", "rebels"};
-    if (!version || m_storyNodes.size() != 6)
+    const char* ids[] = {"crime", "terminal", "family", "contact", "witness", "target", "rebels"};
+    if (!version || m_storyNodes.size() != 7)
     {
         return false;
     }
@@ -105,6 +105,12 @@ bool CityScene::LoadStory()
     heir.experience = 0;
     heir.tutorial = false;
     std::vector<Enemy> enemies = m_enemies.CopyData<Enemy>();
+    Enemy contact;
+    contact.id = "story_contact";
+    contact.home = contact.position = m_storyNodes.at("contact");
+    contact.health = contact.maxHealth = 30;
+    contact.experience = 4;
+    enemies.push_back(contact);
     enemies.push_back(heir);
     SetEnemies(enemies);
     return true;
@@ -119,7 +125,7 @@ void CityScene::ResetStory()
     m_journalPage = 0;
     for (EnemyActor& enemy : m_enemies)
     {
-        if (!enemy.tutorial)
+        if (!enemy.tutorial || enemy.id == "story_contact")
         {
             enemy.enabled = false;
         }
@@ -193,6 +199,15 @@ void CityScene::UpdateStory(float dt)
     }
     for (EnemyActor& enemy : m_enemies)
     {
+        if (enemy.id == "story_contact")
+        {
+            enemy.enabled = m_story.stage == StoryStage::Pursue;
+            if (enemy.enabled)
+            {
+                m_sceneGraph.Find("story/node/contact")->SetLocalPosition(enemy.position);
+            }
+            continue;
+        }
         if (!enemy.tutorial)
         {
             enemy.enabled = m_story.stage <= StoryStage::Report ||
@@ -248,32 +263,54 @@ void CityScene::UpdateStory(float dt)
 
 std::string CityScene::StoryObjectiveKey() const
 {
+    if (m_story.stage == StoryStage::Pursue)
+    {
+        for (const Enemy& enemy : m_enemies)
+        {
+            if (enemy.id == "story_contact" && enemy.health <= 0)
+            {
+                return "story.objective.recover";
+            }
+        }
+    }
+    if (m_story.stage == StoryStage::Prepare && !m_storyPrepared)
+    {
+        return "story.objective.prepare";
+    }
     return "story.objective." + std::to_string(static_cast<int>(m_story.stage));
 }
 
 Point CityScene::StoryObjective() const
 {
-    if (m_story.stage == StoryStage::Confront || m_story.stage == StoryStage::Sentence)
+    if (m_story.stage == StoryStage::Prepare && !m_storyPrepared)
+    {
+        return m_spawn;
+    }
+    if (m_story.stage == StoryStage::Pursue || m_story.stage == StoryStage::Confront ||
+        m_story.stage == StoryStage::Sentence)
     {
         for (const Enemy& enemy : m_enemies)
         {
-            if (!enemy.tutorial)
+            if (m_story.stage == StoryStage::Pursue ? enemy.id == "story_contact" : !enemy.tutorial)
             {
                 return enemy.position;
             }
         }
     }
-    const char* nodes[] =
-        {"crime", "terminal", "family", "witness", "target", "target", "rebels", "rebels"};
+    const char* nodes[] = {"crime",
+                           "terminal",
+                           "family",
+                           "contact",
+                           "witness",
+                           "target",
+                           "target",
+                           "rebels",
+                           "rebels"};
     return m_storyNodes.at(nodes[static_cast<int>(m_story.stage)]);
 }
 
 bool CityScene::StoryObjectiveLocal(Point& local) const
 {
-    if (m_story.stage == StoryStage::Prepare && !m_levelComplete)
-    {
-        return LevelObjective(local);
-    }
     return LevelLocal(StoryObjective(), local);
 }
 
@@ -291,7 +328,7 @@ bool CityScene::InteractStory()
     {
         return false;
     }
-    if (stage == StoryStage::Prepare && !m_levelComplete)
+    if (stage == StoryStage::Pursue || (stage == StoryStage::Prepare && !m_storyPrepared))
     {
         return false;
     }

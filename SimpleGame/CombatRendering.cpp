@@ -122,9 +122,10 @@ void CityScene::DrawEnemy(Renderer& r, const Enemy& enemy, bool modelDrawn) cons
     r.Rect(p.x - 23, p.y - 62 * m_zoom, 46.f * enemy.health / enemy.maxHealth, 5, color);
     if (m_interface)
     {
-        const std::string label = m_text.Get(!enemy.tutorial    ? "story.name.heir"
-                                             : enemy.windup > 0 ? "level.enemy_windup"
-                                                                : "level.enemy");
+        const std::string label = m_text.Get(!enemy.tutorial               ? "story.name.heir"
+                                             : enemy.windup > 0            ? "level.enemy_windup"
+                                             : enemy.id == "story_contact" ? "story.name.contact"
+                                                                           : "level.enemy");
         r.Text(p.x - r.MeasureText(label, .85f) * .5f, p.y - 82 * m_zoom, label, .85f, color);
     }
 }

@@ -96,12 +96,12 @@ void CityScene::ChooseDialogue(DialogueAction action)
                       action == DialogueAction::ComfortFamily ? 8 : -4,
                       action == DialogueAction::ComfortFamily ? "journal.family_help"
                                                               : "journal.family_ignore");
-        m_story.stage = StoryStage::Prepare;
-        ShowNotice(m_text.Get("story.prepare"));
+        m_story.stage = StoryStage::Pursue;
+        ShowNotice(m_text.Get("story.pursue"));
         return;
     case DialogueAction::ProtectWitness:
     case DialogueAction::ThreatenWitness:
-        if (m_story.stage != StoryStage::Prepare || !m_levelComplete)
+        if (m_story.stage != StoryStage::Prepare || !m_storyPrepared)
         {
             return;
         }

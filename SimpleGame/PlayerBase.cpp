@@ -28,14 +28,23 @@ void CityScene::OpenBase()
     m_noticeTime = 0;
     m_baseNotice = m_text.Get("base.welcome");
 
-    const bool ready = m_supplyOpened && m_tutorialDefeats >= 3 && m_tutorialLoot >= 3;
-    if (ready && !m_levelComplete)
+    if (m_story.stage == StoryStage::Prepare && !m_storyPrepared)
     {
-        m_levelComplete = true;
-        m_credits += 20;
-        m_reputation += 5;
-        m_baseNotice = m_text.Get("level.complete");
+        m_baseNotice = m_text.Get("story.base_prepare");
+        CompleteStoryPreparation();
     }
+}
+
+void CityScene::CompleteStoryPreparation()
+{
+    if (m_story.stage != StoryStage::Prepare || m_storyPrepared || !m_vestCrafted)
+    {
+        return;
+    }
+    m_storyPrepared = true;
+    m_reputation += 5;
+    RecordJustice("prepared", 0, "journal.prepared");
+    m_baseNotice = m_text.Get("story.prepared");
 }
 
 void CityScene::CloseBase()
@@ -208,6 +217,7 @@ bool CityScene::HandleBaseInput(unsigned char key)
         m_vestCrafted = true;
         m_health += 30;
         m_baseNotice = m_text.Get("base.vest_crafted");
+        CompleteStoryPreparation();
     }
     return true;
 }

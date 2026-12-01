@@ -385,7 +385,10 @@ std::string CityScene::MonitoringSnapshot(bool focused) const
         const bool enabled = enemy.EnabledInHierarchy();
         json.Object();
         json.Field("id", enemy.Id());
-        json.Field("name", m_text.Get(enemy.tutorial ? "monitor.mob" : "story.name.heir"));
+        json.Field("name",
+                   m_text.Get(!enemy.tutorial               ? "story.name.heir"
+                              : enemy.id == "story_contact" ? "story.name.contact"
+                                                            : "monitor.mob"));
         json.Field("health", enemy.health);
         json.Field("max_health", enemy.maxHealth);
         json.Field("enabled", enabled);
